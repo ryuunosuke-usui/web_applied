@@ -6,24 +6,29 @@ function createEnemy(x, vx) {
   return { x: x, y: floor.y - 32, w: 32, h: 32, vx: vx, alive: true };
 }
 
+// 動いて止まってを繰り返す敵を1体作る関数
+function createStopAndGoEnemy(x, vx) {
+  const enemy = createEnemy(x, vx);
+  enemy.type = "stopAndGo";
+  enemy.timer = 0;
+  enemy.moving = true;
+  return enemy;
+}
+
 // ② 入れる：敵をまとめて入れる配列（７-６で入れ直すので let）
 let enemies = [];
 let spawnTimer = 0;   // 敵を出すタイマー
 let nextSpawn = 2;    // 次の敵を出すまでの時間（秒）
+
 // 最初の敵を入れ直す（★ main.js の resetGame から呼ばれる）
 function resetEnemies() {
   enemies = [];
   enemies.push(createEnemy(200, 80));
   enemies.push(createEnemy(380, -120));
   enemies.push(createEnemy(540, 60));
-  // ↑ 授業でくじの敵を足した人は、その行（const special = … から enemies.push(special); まで）もここへ
-  const stopAndGoEnemy = createEnemy(460, 100);
-stopAndGoEnemy.type = "stopAndGo";
-stopAndGoEnemy.timer = 0;
-stopAndGoEnemy.moving = true;
-enemies.push(stopAndGoEnemy);
-spawnTimer = 0;
-nextSpawn = 2;
+  enemies.push(createStopAndGoEnemy(460, 100));
+  spawnTimer = 0;
+  nextSpawn = 2;
 }
 
 // 敵を時間で出す（タイマーの形・くり返す）
@@ -42,7 +47,6 @@ function spawnEnemies(dt) {
     nextSpawn = 1 + Math.random() * 2;   // 次は 1〜3 秒のどれか
   }
 }
-
 
 // ③ 動かす：配列の敵を1体ずつ取り出して、同じ処理をする
 function updateEnemies(dt) {
@@ -74,17 +78,32 @@ function updateEnemies(dt) {
 
 // プレイヤーとぶつかったとき：上から落ちてきたときだけ、敵を倒す
 function collideWithEnemies(prevBottom) {
+  let respawnStopAndGo = false;
+
   for (const enemy of enemies) {
     if (aabb(player, enemy) && prevBottom <= enemy.y && player.vy > 0) {
       enemy.alive = false;            // 倒した（状態を書き換える）
       player.vy = -JUMP_SPEED / 2;    // 踏んだら、少し跳ねる
       score = score + 1;              // 点数を足す（★ main.js の score を書き換える）
-       } else if (aabb(player, enemy) && player.hitTimer <= 0) {
+      if (enemy.type === "stopAndGo") {
+        respawnStopAndGo = true;
+      }
+    } else if (aabb(player, enemy) && player.hitTimer <= 0) {
       player.hp = player.hp - 1;      // 横から当たった：HP を減らす（★ player.js の値を書き換える）
       player.hitTimer = HIT_TIME;     // しばらく当たらない
     }
   }
+
   enemies = enemies.filter((enemy) => enemy.alive);   // 生きている敵だけを残す
+
+  // stopAndGo 敵が踏まれたら、横から同じ敵を1体追加する
+  if (respawnStopAndGo && enemies.length < MAX_ENEMIES) {
+    if (Math.random() < 0.5) {
+      enemies.push(createStopAndGoEnemy(0, 100));
+    } else {
+      enemies.push(createStopAndGoEnemy(canvas.width - 32, -100));
+    }
+  }
 }
 
 // ④ 描く：配列の敵を1体ずつ取り出して描く
